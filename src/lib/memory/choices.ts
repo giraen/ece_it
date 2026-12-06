@@ -66,6 +66,22 @@ function nearMisses(n: WrittenNumber): WrittenNumber[] {
   return out;
 }
 
+/**
+ * More near misses, for a number with too few above, such as 19 (only 29 and 18). The last digit moves further,
+ * keeping the decimal places: 19 → 21, 17, 22, 16; 9.81 → 9.83, 9.79.
+ */
+function widerMisses(n: WrittenNumber): WrittenNumber[] {
+  const places = n.digits.includes(".") ? n.digits.length - n.digits.indexOf(".") - 1 : 0;
+  const value = Number(n.digits);
+  if (!Number.isFinite(value)) return [];
+  const out: WrittenNumber[] = [];
+  for (const step of [2, -2, 3, -3, 10, -10]) {
+    const v = value + step / 10 ** places;
+    if (v > 0) out.push({ ...n, digits: v.toFixed(places) });
+  }
+  return out;
+}
+
 /** How a number is shown in a review: LaTeX, with the unit as text after it. */
 function showNumber(n: WrittenNumber): string {
   const sign = n.negative ? "-" : "";
@@ -112,11 +128,22 @@ export function wrongNumbers(a: NumberAnswer, rand: Rand): NumberAnswer[] {
   }
   const seen = new Set([key(a)]);
   const out: NumberAnswer[] = [];
-  for (const c of shuffle(candidates, rand)) {
-    if (out.length === WRONG_CHOICES) break;
-    if (seen.has(key(c))) continue;
-    seen.add(key(c));
-    out.push(c);
+  const take = (list: NumberAnswer[]) => {
+    for (const c of list) {
+      if (out.length === WRONG_CHOICES) break;
+      if (seen.has(key(c))) continue;
+      seen.add(key(c));
+      out.push(c);
+    }
+  };
+  take(shuffle(candidates, rand));
+  // Too few, as for a two-digit whole number: move the last digit further, nearest first.
+  if (out.length < WRONG_CHOICES) {
+    const wider: NumberAnswer[] = [];
+    a.values.forEach((v, i) => {
+      for (const m of widerMisses(v)) wider.push({ ...a, values: a.values.map((x, j) => (j === i ? m : x)) });
+    });
+    take(wider);
   }
   return out;
 }
